@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'self' blob: data:; style-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1b1b1d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Evolt PDF">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Evolt PDF</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icone-180.png">
+<link rel="icon" href="icone-192.png">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<main id="inicio">
+  <div class="marca"><img src="icone-192.png" alt="" width="64" height="64"><h1>Evolt PDF</h1></div>
+  <button id="continuar" class="cartao" hidden><b>Continuar</b><span></span></button>
+  <div class="lista">
+    <button class="cartao principal" data-abrir="um"><b>Abrir PDF</b><span>Ler, editar, comentar e assinar</span></button>
+    <button class="cartao" data-abrir="varios"><b>Juntar PDFs</b><span>Escolha dois ou mais arquivos</span></button>
+    <button class="cartao" data-abrir="fotos"><b>Fotos para PDF</b><span>Uma página por foto</span></button>
+  </div>
+  <div id="instalar" class="aviso" hidden><b>Instale no iPhone</b><p>No Safari, toque em Compartilhar e depois em “Adicionar à Tela de Início”. O app passa a abrir em tela cheia e sem internet.</p></div>
+  <p class="rodape">Seus arquivos ficam neste aparelho.<br><a href="licenca.html">Licença e código-fonte</a></p>
+</main>
+<main id="editor" hidden>
+  <header>
+    <button id="voltar" aria-label="Voltar ao início"></button>
+    <button id="nome"></button>
+    <button id="desfazer" aria-label="Desfazer"></button>
+    <button id="refazer" aria-label="Refazer"></button>
+    <button id="enviar">Enviar</button>
+  </header>
+  <div id="rolagem"><div id="paginas"></div></div>
+  <div id="opcoes" hidden></div>
+  <nav id="ferramentas"></nav>
+</main>
+<div id="fundo" hidden><section id="folha" role="dialog" aria-modal="true"></section></div>
+<div id="espera" hidden><i></i><span>Aguarde…</span></div>
+<div id="recado" role="status" hidden></div>
+<input type="file" id="arquivo" hidden>
+<script type="module" src="app.js"></script>
+</body>
+</html>
