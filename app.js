@@ -8,7 +8,7 @@ const ICONES = {
 	voltar: "M15 5l-7 7 7 7", desfazer: "M9 7L4 12l5 5M4 12h10a5 5 0 010 10", refazer: "M15 7l5 5-5 5M20 12H10a5 5 0 000 10",
 	paginas: "M4 4h7v9H4zM13 4h7v9h-7zM4 16h7v4H4zM13 16h7v4h-7z", editar: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4", escrever: "M5 6V4h14v2M12 4v16M9 20h6", destacar: "M4 21h16M8 14l8-9 4 4-8 8H8z",
 	desenhar: "M3 17c4-9 6-9 6-4s3 5 5 0 4-4 7-2", assinar: "M3 20h18M5 15c3-10 7-11 7-6S7 17 9 16s4-5 5-4 0 3 2 3 2-1 4-2", imagem: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01", nota: "M4 4h16v12H10l-5 4v-4H4z",
-	girar: "M20 11a8 8 0 10-2 6M20 5v6h-6", antes: "M15 5l-7 7 7 7", depois: "M9 5l7 7-7 7", excluir: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13", extrair: "M12 15V4M8 8l4-4 4 4M5 14v6h14v-6", mais: "M12 5v14M5 12h14", branca: "M6 3h8l4 4v14H6zM14 3v4h4", dividir: "M4 4h16v6H4zM4 14h16v6H4z",
+	girar: "M20 11a8 8 0 10-2 6M20 5v6h-6", antes: "M15 5l-7 7 7 7", depois: "M9 5l7 7-7 7", excluir: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13", extrair: "M12 15V4M8 8l4-4 4 4M5 14v6h14v-6", mais: "M12 5v14M5 12h14", branca: "M6 3h8l4 4v14H6zM14 3v4h4", dividir: "M4 4h16v6H4zM4 14h16v6H4z", metadados: "M4 4h8l8 8-8 8-8-8zM8.5 8.5h.01", alca: "M5 8h14M5 12h14M5 16h14", fechar: "M7 7l10 10M17 7L7 17",
 }
 const icone = (n) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS(s.namespaceURI, "path"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", ICONES[n]); s.append(p); return s }
 
@@ -34,18 +34,19 @@ async function comEspera(f) {
 
 // ---------- folhas (diálogos) ----------
 let fecharAtual = null
-function folha(montar, { cheia = false } = {}) {
+let folhaFixa = false // não fecha com um toque fora, para não perder a lista montada
+function folha(montar, { cheia = false, fixa = false } = {}) {
 	fecharAtual?.(null)
 	return new Promise((r) => {
 		const f = $("#folha"), volta = document.activeElement
 		const fechar = (v) => { if (fecharAtual !== fechar) return; fecharAtual = null; $("#fundo").hidden = true; f.replaceChildren(); volta?.focus?.({ preventScroll: true }); r(v) }
-		fecharAtual = fechar
+		fecharAtual = fechar; folhaFixa = fixa
 		f.className = cheia ? "cheia" : ""
 		f.replaceChildren(...montar(fechar)); $("#fundo").hidden = false
 		f.querySelector("[data-foco]")?.focus()
 	})
 }
-$("#fundo").addEventListener("click", (e) => { if (e.target.id === "fundo") fecharAtual?.(null) })
+$("#fundo").addEventListener("click", (e) => { if (e.target.id === "fundo" && !folhaFixa) fecharAtual?.(null) })
 addEventListener("keydown", (e) => { if (e.key === "Escape") fecharAtual?.(null) })
 const botao = (t, aoClicar, classe = "") => el("button", { className: "bt " + classe, textContent: t, onclick: aoClicar })
 const confirmar = (titulo, texto, sim, classe = "sim") => folha((f) => [el("h2", { textContent: titulo }), el("p", { textContent: texto }), botao(sim, () => f(true), classe), botao("Cancelar", () => f(false))])
@@ -94,11 +95,11 @@ function escolher(tipos, varios) {
 	return new Promise((r) => { const i = $("#arquivo"); i.accept = tipos; i.multiple = varios; i.value = ""; i.onchange = () => r([...i.files]); i.oncancel = () => r([]); i.click() })
 }
 // Repete o pedido enquanto o arquivo pedir senha.
-async function comSenha(f) {
+async function comSenha(f, qual) {
 	let s = ""
 	for (; ;) try { return await comEsperaCrua(() => f(s)) } catch (e) {
 		if (!/^(PEDE_SENHA|SENHA_ERRADA)$/.test(e.message)) throw e
-		s = await perguntar("PDF com senha", e.message === "SENHA_ERRADA" ? "Senha incorreta. Tente de novo." : "Digite a senha deste arquivo.", "", { type: "password" }, "Abrir")
+		s = await perguntar("PDF com senha", e.message === "SENHA_ERRADA" ? "Senha incorreta. Tente de novo." : (qual ? `Digite a senha de “${qual}”.` : "Digite a senha deste arquivo."), "", { type: "password" }, "Abrir")
 		if (!s) throw null
 	}
 }
@@ -110,17 +111,71 @@ async function abrir(arquivos, nome, enviado = true) {
 		$("#inicio").hidden = true; $("#editor").hidden = false
 		modo(null); montarPaginas(); $("#rolagem").scrollTo(0, 0); atualizarTopo(); guardar()
 		if (doc.travado) recado("Quem criou este PDF bloqueou alterações. Dá para ler e enviar.")
+		return true
 	} catch (e) { if (e) recado(e.message) }
 }
+const podeSubstituir = async () => { const v = await mostrarContinuar(); return !v || v.enviado || confirmar("Substituir o trabalho atual?", `“${v.nome}” tem mudanças que ainda não foram enviadas nem salvas. Elas serão perdidas.`, "Substituir", "mal") }
 document.querySelectorAll("[data-abrir]").forEach((b) => b.onclick = async () => {
-	const oque = b.dataset.abrir, fs = await escolher(oque === "fotos" ? "image/*" : oque === "varios" ? "application/pdf,.pdf,image/*" : "application/pdf,.pdf", oque !== "um")
-	if (!fs.length) return
-	const v = await mostrarContinuar()
-	if (v && !v.enviado && !await confirmar("Substituir o trabalho atual?", `“${v.nome}” tem mudanças que ainda não foram enviadas nem salvas. Elas serão perdidas.`, "Substituir", "mal")) return
-	if (oque === "varios" && fs.length < 2) return recado("Escolha dois ou mais arquivos.")
+	const oque = b.dataset.abrir
+	if (oque === "varios") return telaJuntar()
+	const fotos = oque === "fotos", fs = await escolher(fotos ? "image/*" : "application/pdf,.pdf", fotos)
+	if (!fs.length || !await podeSubstituir()) return
 	const lidos = await comEspera(() => ler(fs))
-	if (lidos) abrir(lidos, oque === "um" ? fs[0].name : oque === "fotos" ? "Fotos.pdf" : "Juntado.pdf", oque === "um")
+	if (!lidos || !await abrir(lidos, fotos ? "Fotos.pdf" : fs[0].name, !fotos) || doc.travado) return
+	if (oque === "dividir") telaDividir()
+	if (oque === "metadados") telaMetadados()
 })
+
+// ---------- juntar ----------
+const porNaTela = (c, r) => { c.width = r.w; c.height = r.h; c.getContext("2d").putImageData(new ImageData(r.px, r.w, r.h), 0, 0) }
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`
+async function telaJuntar() {
+	const itens = []
+	const incluir = async () => {
+		const falhas = []
+		for (const a of await escolher("application/pdf,.pdf,image/*", true)) {
+			try {
+				const [arquivo] = await comEsperaCrua(() => ler([a])); let senha = ""
+				const m = await comSenha((s) => { senha = s; return pedir("miniatura", { arquivo, lado: 260, senha: s }) }, a.name)
+				itens.push({ ...arquivo, senha, nome: a.name, m })
+			} catch (e) { if (e) falhas.push(/^“/.test(e.message) ? e.message : `“${a.name}”: ${e.message}`) } // sem mensagem: desistiu da senha
+		}
+		if (falhas.length) recado(falhas.join(" "))
+	}
+	await incluir()
+	while (itens.length) {
+		const saida = await folha((f) => {
+			const lista = el("ul", { className: "arquivos" }), nota = el("p"), juntar = botao("Juntar", () => f("juntar"), "sim")
+			const resumo = () => { nota.textContent = itens.length < 2 ? "Adicione mais um arquivo para juntar." : `${itens.length} arquivos, ${plural(itens.reduce((t, i) => t + i.m.total, 0), "página", "páginas")}. Arraste pela alça ☰ para mudar a ordem.`; juntar.disabled = itens.length < 2 }
+			const acertar = () => { itens.sort((a, b) => a.li.compareDocumentPosition(b.li) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1); resumo() }
+			for (const i of itens) {
+				const c = el("canvas"); porNaTela(c, i.m)
+				const alca = el("button", { className: "alca" }, icone("alca")), tirar = el("button", { className: "tirar", onclick: () => { itens.splice(itens.indexOf(i), 1); i.li.remove(); if (itens.length) resumo(); else f(null) } }, icone("fechar"))
+				alca.setAttribute("aria-label", `Mover ${i.nome}. Use as setas para cima e para baixo.`); tirar.setAttribute("aria-label", `Tirar ${i.nome}`)
+				const li = i.li = el("li", {}, el("div", { className: "capa" }, c), el("div", { className: "nome" }, el("b", { textContent: i.nome }), el("span", { textContent: i.tipo === "foto" ? "Foto" : plural(i.m.total, "página", "páginas") })), tirar, alca)
+				alca.onkeydown = (e) => { const v = e.key === "ArrowUp" ? li.previousSibling : e.key === "ArrowDown" ? li.nextSibling : null; if (!v) return; e.preventDefault(); if (e.key === "ArrowUp") v.before(li); else v.after(li); acertar(); alca.focus() }
+				alca.onpointerdown = (e) => {
+					e.preventDefault(); alca.setPointerCapture(e.pointerId); li.classList.add("indo")
+					// Mexe nas vizinhas, e não na linha arrastada, para ela não perder o dedo.
+					alca.onpointermove = (m) => {
+						const y = m.clientY, r = lista.getBoundingClientRect(), a = li.previousElementSibling, d = li.nextElementSibling, meio = (x) => { const q = x.getBoundingClientRect(); return q.top + q.height / 2 }
+						if (y < r.top + 40) lista.scrollTop -= 10; else if (y > r.bottom - 40) lista.scrollTop += 10
+						if (a && y < meio(a)) li.after(a); else if (d && y > meio(d)) li.before(d)
+					}
+					alca.onpointerup = alca.onpointercancel = () => { alca.onpointermove = alca.onpointerup = alca.onpointercancel = null; li.classList.remove("indo"); acertar() }
+				}
+				lista.append(li)
+			}
+			resumo()
+			return [el("div", { className: "topo" }, el("h2", { textContent: "Juntar arquivos" }), el("button", { textContent: "Cancelar", onclick: () => f(null) })), lista, nota, botao("Adicionar arquivos", () => f("mais")), juntar]
+		}, { cheia: true, fixa: true })
+		if (saida === "mais") { await incluir(); continue }
+		if (!saida) return
+		if (!await podeSubstituir()) continue
+		if (await abrir(itens.map(({ tipo, bytes, senha }) => ({ tipo, bytes, senha })), "Juntado.pdf", false)) recado("Arquivos juntados. Toque em Enviar para compartilhar ou salvar.")
+		return
+	}
+}
 
 // ---------- páginas na tela ----------
 let zoom = 1
@@ -210,13 +265,15 @@ rol.addEventListener("wheel", (e) => { if (e.ctrlKey) { e.preventDefault(); muda
 
 // ---------- modos ----------
 let modoAtual = null, marca = { tipo: "Highlight", cor: MARCA[0] }, pena = { cor: CORES[2], largura: 2.5 }, letra = { tamanho: 14, cor: CORES[0] }
-const FERRAMENTAS = [["paginas", "Páginas"], ["editar", "Editar texto"], ["escrever", "Escrever"], ["assinar", "Assinar"], ["destacar", "Destacar"], ["desenhar", "Desenhar"], ["imagem", "Imagem"], ["nota", "Comentar"]]
+const FERRAMENTAS = [["paginas", "Páginas"], ["editar", "Editar texto"], ["escrever", "Escrever"], ["assinar", "Assinar"], ["destacar", "Destacar"], ["desenhar", "Desenhar"], ["imagem", "Imagem"], ["nota", "Comentar"], ["dividir", "Dividir"], ["metadados", "Metadados"]]
 $("#ferramentas").append(...FERRAMENTAS.map(([id, t]) => { const b = el("button", { onclick: () => ferramenta(id) }, icone(id), t); b.dataset.f = id; return b }))
 for (const i of ["voltar", "desfazer", "refazer"]) $("#" + i).append(icone(i))
 async function ferramenta(id) {
 	await encerrarCaixa(true); await terminarTinta(); selecionar(null)
 	if (id === "paginas") { modo(null); return telaPaginas() }
 	if (id === "assinar") { modo(null); return telaAssinar() }
+	if (id === "dividir") { modo(null); return telaDividir() }
+	if (id === "metadados") { modo(null); return telaMetadados() }
 	if (id === "imagem") { modo(null); const [f] = await escolher("image/*", false); if (f) comEspera(async () => porImagem(await telaDaImagem(await lerImagem(f), 1600))); return }
 	modo(modoAtual === id ? null : id)
 }
@@ -452,13 +509,75 @@ async function telaPaginas() {
 	obsMini?.disconnect()
 	const nome = doc.nome.replace(/\.pdf$/i, "")
 	if (saida === "extrair") { const b = await comEspera(() => pedir("extrair", { paginas: lista() })); if (b) entregar([[`${nome} - páginas.pdf`, b]]) }
-	if (saida === "dividir") { const v = await perguntar("Dividir PDF", `Quantas páginas em cada arquivo? O PDF tem ${doc.paginas.length}.`, "1", { inputMode: "numeric" }, "Dividir"); if (v == null) return; const b = await comEspera(() => pedir("dividir", { cada: parseInt(v, 10) })); if (b) entregar(b.map((x, i) => [`${nome} - parte ${i + 1}.pdf`, x])) }
+	if (saida === "dividir") return telaDividir(marcadas)
 	if (saida === "adicionar") {
 		const fs = await escolher("application/pdf,.pdf,image/*", true); if (!fs.length) return telaPaginas()
 		const em = marcadas.size ? Math.max(...marcadas) + 1 : doc.paginas.length, arquivos = await comEspera(() => ler(fs)); if (!arquivos) return
 		try { let feito; await comSenha(async (senha) => { try { feito = await pedir("acrescentar", { arquivos, em, senha }) } catch (e) { throw e } }); await aplicar(feito) } catch (e) { if (e) recado(e.message) }
 		telaPaginas()
 	}
+}
+
+// ---------- dividir ----------
+async function telaDividir(marcadas = new Set()) {
+	const N = doc.paginas.length, pag = new Set(marcadas), feitas = new Map()
+	let modoD = pag.size > 1 ? "paginas" : "faixas", faixas = [[1, N]], cada = 1, unir = false, obsD
+	const partes = () => modoD === "faixas" ? faixas : modoD === "fixo" ? (cada >= 1 ? Array.from({ length: Math.ceil(N / cada) }, (_, k) => [k * cada + 1, Math.min(N, (k + 1) * cada)]) : []) : [...pag].sort((a, b) => a - b).map((n) => [n + 1, n + 1])
+	const valida = ([a, b]) => Number.isInteger(a) && Number.isInteger(b) && a >= 1 && a <= b && b <= N
+	const um = () => { const ps = partes(); return ps.length === 1 || unir && modoD !== "fixo" }
+	const ok = await folha((f) => {
+		const area = el("div", { className: "previa" }), nota = el("p"), marca = el("input", { type: "checkbox", onchange: () => { unir = marca.checked; resumo() } }), junta = el("label", {}, marca, "Juntar tudo em um PDF só"), sim = botao("Dividir PDF", () => f(true), "sim")
+		nota.setAttribute("aria-live", "polite")
+		// Só desenha as miniaturas que aparecem na tela, e guarda as últimas para não piscar.
+		const miniatura = (n) => { if (!feitas.has(n)) { feitas.set(n, pedir("desenhar", { n, escala: 240 / Math.max(...doc.paginas[n].slice(0, 2)) })); if (feitas.size > 120) feitas.delete(feitas.keys().next().value) } return feitas.get(n) }
+		obsD = new IntersectionObserver((es) => es.forEach(async (e) => { if (!e.isIntersecting) return; obsD.unobserve(e.target); try { porNaTela(e.target.querySelector("canvas"), await miniatura(+e.target.dataset.n)) } catch { } }), { root: area, rootMargin: "200px" })
+		const cartao = (n, tag = "div") => { const c = el(tag, { className: "mini" }, el("div", {}, el("canvas", { width: 1, height: 1 })), String(n + 1)); c.dataset.n = n; obsD.observe(c); return c }
+		const folhasDe = ([a, b]) => (b - a < 3 ? Array.from({ length: b - a + 1 }, (_, i) => a + i) : [a, a + 1, 0, b]).map((n) => n ? cartao(n - 1) : el("b", { textContent: "…", title: `Páginas ${a + 2} a ${b - 1}` }))
+		const resumo = () => {
+			const ps = partes(), ruim = modoD === "fixo" ? !(Number.isInteger(cada) && cada >= 1 && cada <= N) : !ps.every(valida), demais = !ruim && !um() && ps.length > 50
+			sim.disabled = ruim || demais || !ps.length; junta.hidden = modoD === "fixo" || ruim || ps.length < 2; nota.className = ruim || demais ? "ruim" : ""
+			nota.textContent = ruim ? `Confira os números: este PDF tem ${plural(N, "página", "páginas")}.` : demais ? "Isso criaria mais de 50 arquivos. Diminua a quantidade de partes." : !ps.length ? "Nenhuma página marcada." : um() ? "Será criado 1 PDF." : `Serão criados ${ps.length} PDFs.`
+		}
+		const numero = (rotulo, nome, valor, mudou) => { const c = el("input", { type: "number", inputMode: "numeric", min: 1, max: N, value: valor }); c.setAttribute("aria-label", nome); c.oninput = () => { mudou(c.value === "" ? NaN : +c.value); resumo() }; c.onfocus = () => c.select(); return el("label", {}, rotulo, c) }
+		const parteDe = (v, k, topo) => { const g = el("div", { className: "parte" }, topo ?? el("h3", { textContent: `Parte ${k + 1}` })), l = el("div", { className: "folhas" }); const encher = () => l.replaceChildren(...(valida(v) ? folhasDe(v) : [])); encher(); g.append(l); return { g, encher } }
+		const desenhar = () => {
+			for (const b of modos.children) b.setAttribute("aria-pressed", b.dataset.m === modoD)
+			if (modoD === "faixas") {
+				area.replaceChildren(...faixas.map((v, k) => {
+					let p; const tirar = el("button", { className: "tirar", disabled: faixas.length < 2, onclick: () => { faixas.splice(k, 1); desenhar() } }, icone("fechar")); tirar.setAttribute("aria-label", `Tirar a parte ${k + 1}`)
+					p = parteDe(v, k, el("div", { className: "faixa" }, el("h3", { textContent: `Parte ${k + 1}` }), numero("da", `Parte ${k + 1}, da página`, v[0], (x) => { v[0] = x; p.encher() }), numero("até", `Parte ${k + 1}, até a página`, v[1], (x) => { v[1] = x; p.encher() }), tirar)); return p.g
+				}), botao("+ Adicionar intervalo", () => {
+					const u = faixas.at(-1)
+					if (faixas.length === 1 && u[0] === 1 && u[1] === N && N > 1) { const m = Math.ceil(N / 2); u[1] = m; faixas.push([m + 1, N]) } else faixas.push([u[1] < N ? u[1] + 1 : N, N])
+					desenhar(); area.scrollTop = area.scrollHeight
+				}))
+			} else if (modoD === "fixo") {
+				const lista = el("div", { className: "partes" }), encher = () => { const ps = partes(); lista.replaceChildren(...(cada <= N && ps.length <= 50 ? ps.map((v, k) => parteDe(v, k).g) : [])) }
+				area.replaceChildren(el("div", { className: "faixa" }, numero("Páginas em cada PDF", "Páginas em cada PDF", cada, (x) => { cada = Number.isInteger(x) ? x : NaN; encher() })), lista); encher()
+			} else {
+				const grade = el("div", { className: "grade solta" }, ...doc.paginas.map((_, n) => { const b = cartao(n, "button"); b.setAttribute("aria-label", `Página ${n + 1}`); b.setAttribute("aria-pressed", pag.has(n)); b.onclick = () => { pag.has(n) ? pag.delete(n) : pag.add(n); b.setAttribute("aria-pressed", pag.has(n)); resumo() }; return b }))
+				area.replaceChildren(el("div", { className: "topo" }, el("p", { textContent: "Toque nas páginas que quer separar." }), el("button", { textContent: "Todas", onclick: () => { const todas = pag.size === N; pag.clear(); if (!todas) doc.paginas.forEach((_, n) => pag.add(n)); [...grade.children].forEach((b, n) => b.setAttribute("aria-pressed", pag.has(n))); resumo() } })), grade)
+			}
+			resumo()
+		}
+		const modos = el("div", { className: "modos" }, ...[["faixas", "Intervalos"], ["fixo", "Quantidade"], ["paginas", "Páginas"]].map(([m, t]) => { const b = el("button", { textContent: t, onclick: () => { modoD = m; area.scrollTop = 0; desenhar() } }); b.dataset.m = m; return b })); modos.setAttribute("role", "group"); modos.setAttribute("aria-label", "Como dividir")
+		queueMicrotask(desenhar)
+		return [el("div", { className: "topo" }, el("h2", { textContent: "Dividir PDF" }), el("button", { textContent: "Cancelar", onclick: () => f(false) })), modos, area, junta, nota, sim]
+	}, { cheia: true, fixa: true })
+	obsD?.disconnect()
+	if (!ok) return
+	const ps = partes(), so = um(), nome = doc.nome.replace(/\.pdf$/i, ""), b = await comEspera(() => pedir("dividir", { partes: ps.map(([a, z]) => Array.from({ length: z - a + 1 }, (_, i) => a - 1 + i)), unir: so }))
+	if (b) entregar(so ? [[`${nome} - separado.pdf`, b[0]]] : b.map((x, i) => [`${nome} - parte ${String(i + 1).padStart(2, "0")}, pág ${ps[i][0] === ps[i][1] ? ps[i][0] : ps[i].join("-")}.pdf`, x]))
+}
+
+// ---------- metadados ----------
+async function telaMetadados() {
+	const m = await comEspera(() => pedir("metadados")); if (!m) return
+	if (!m.campos.length && !m.outros) return recado("Este PDF não tem metadados.")
+	const sim = await folha((f) => [el("h2", { textContent: "Remover metadados" }), el("p", { textContent: "São dados internos do arquivo, que não aparecem nas páginas." }),
+		el("dl", { className: "dados" }, ...m.campos.flatMap(([r, v]) => [el("dt", { textContent: r }), el("dd", { textContent: v })]), ...(m.outros ? [el("dt", { textContent: "Outros" }), el("dd", { textContent: "Cópias destes dados ou campos extras dentro do arquivo" })] : [])),
+		botao("Remover todos", () => f(true), "sim"), botao("Cancelar", () => f(false))])
+	if (sim && await mudar("limparMetadados")) recado("Metadados removidos. Toque em Enviar para salvar o PDF limpo.")
 }
 
 // ---------- enviar ----------

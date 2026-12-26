@@ -61,12 +61,12 @@ function paginaDeFoto(d, jpeg) {
 	img.destroy()
 }
 
-// arquivos: [{tipo: "pdf"|"foto", bytes}]. Acrescenta em d, na posição "em".
+// arquivos: [{tipo: "pdf"|"foto", bytes, senha?}]. Acrescenta em d, na posição "em".
 function acrescentar(d, arquivos, em, chave) {
 	let k = em
 	for (const a of arquivos) {
 		let s
-		if (a.tipo === "foto") { s = new PDFDocument(); paginaDeFoto(s, a.bytes) } else { s = carregar(a.bytes, chave); s.bake(true, true) }
+		if (a.tipo === "foto") { s = new PDFDocument(); paginaDeFoto(s, a.bytes) } else { s = carregar(a.bytes, a.senha || chave); s.bake(true, true) }
 		for (let i = 0; i < s.countPages(); i++) d.graftPage(k++, s, i)
 		s.destroy()
 	}
@@ -136,6 +136,32 @@ function ajustarFreeText(a, d) {
 	f.destroy()
 }
 
+function pintar(d, n, escala) {
+	const p = d.loadPage(n)
+	try {
+		const m = Matrix.scale(escala, escala), b = p.getBounds(), w = Math.max(1, Math.round((b[2] - b[0]) * escala)), h = Math.max(1, Math.round((b[3] - b[1]) * escala))
+		const pix = new mupdf.Pixmap(ColorSpace.DeviceRGB, [0, 0, w, h], true)
+		pix.clear(255)
+		const dev = new mupdf.DrawDevice(Matrix.concat(Matrix.translate(-b[0], -b[1]), m), pix)
+		p.run(dev, Matrix.identity)
+		dev.close(); dev.destroy()
+		const px = pix.getPixels().slice()
+		pix.destroy()
+		return { w, h, px }
+	} finally { p.destroy() }
+}
+
+const INFO = { Title: "Título", Author: "Autor", Subject: "Assunto", Keywords: "Palavras-chave", Creator: "Criado com", Producer: "Gerado por", CreationDate: "Criado em", ModDate: "Modificado em" }
+const data = (t) => { const d = /^(?:D:)?(\d{4})(\d\d)?(\d\d)?(\d\d)?(\d\d)?/.exec(t); return d ? `${d[3] || "01"}/${d[2] || "01"}/${d[1]}` + (d[4] ? ` ${d[4]}:${d[5] || "00"}` : "") : t }
+// Objetos que guardam uma segunda cópia dos dados (XMP) ou dados próprios do programa que criou o PDF.
+function comExtras(f) {
+	for (let i = 1; i < doc.countObjects(); i++) {
+		let o
+		try { o = doc.newIndirect(i).resolve() } catch { continue }
+		if (o.isDictionary() || o.isStream()) for (const k of ["Metadata", "PieceInfo"]) if (!o.get(k).isNull()) f(o, k)
+	}
+}
+
 export const acoes = {
 	abrir({ arquivos, nome: n, senha: s }) {
 		let d
@@ -149,17 +175,13 @@ export const acoes = {
 	estado,
 	renomear({ nome: n }) { nome = n; return estado() },
 	desenhar({ n, escala }) {
-		return pagina(n, (p) => {
-			const m = Matrix.scale(escala, escala), b = p.getBounds(), w = Math.round((b[2] - b[0]) * escala), h = Math.round((b[3] - b[1]) * escala)
-			const pix = new mupdf.Pixmap(ColorSpace.DeviceRGB, [0, 0, w, h], true)
-			pix.clear(255)
-			const dev = new mupdf.DrawDevice(Matrix.concat(Matrix.translate(-b[0], -b[1]), m), pix)
-			p.run(dev, Matrix.identity)
-			dev.close(); dev.destroy()
-			const px = pix.getPixels().slice()
-			pix.destroy()
-			return { w, h, px }
-		})
+		return pintar(doc, n, escala)
+	},
+	// Primeira página e total de páginas de um arquivo que ainda não foi aberto.
+	miniatura({ arquivo: a, lado, senha: s }) {
+		let d
+		if (a.tipo === "foto") { d = new PDFDocument(); paginaDeFoto(d, a.bytes) } else d = carregar(a.bytes, s)
+		try { const p = d.loadPage(0), b = p.getBounds(); p.destroy(); return { ...pintar(d, 0, lado / Math.max(b[2] - b[0], b[3] - b[1])), total: d.countPages() } } finally { d.destroy() }
 	},
 	desfazer() { if (posicao > 0) { irPara(posicao - 1); versao++ } return estado() },
 	refazer() { if (posicao < passos.length - 1) { irPara(posicao + 1); versao++ } return estado() },
@@ -180,12 +202,31 @@ export const acoes = {
 		return estado()
 	},
 	extrair({ paginas }) { const d = copia(); d.rearrangePages(paginas); return enxuto(d) },
-	dividir({ cada }) {
-		const total = doc.countPages(), partes = []
-		if (!(cada >= 1) || cada >= total) throw new Erro("Escolha um número menor que o total de páginas.")
-		if (Math.ceil(total / cada) > 50) throw new Erro("Isso criaria mais de 50 arquivos. Aumente o número de páginas por arquivo.")
-		for (let i = 0; i < total; i += cada) partes.push(acoes.extrair({ paginas: Array.from({ length: Math.min(cada, total - i) }, (_, k) => i + k) }))
-		return partes
+	// partes: [[0, 1, 2], [4]], uma lista de páginas por arquivo. Com unir, sai um arquivo só, na ordem pedida.
+	dividir({ partes, unir }) {
+		const total = doc.countPages()
+		if (!partes.length || partes.some((p) => !p.length || p.some((n) => !Number.isInteger(n) || n < 0 || n >= total))) throw new Erro(`Confira os números: este PDF tem ${total} página${total > 1 ? "s" : ""}.`)
+		if (unir) return [acoes.extrair({ paginas: partes.flat() })]
+		if (partes.length > 50) throw new Erro("Isso criaria mais de 50 arquivos. Aumente o número de páginas por arquivo.")
+		return partes.map((paginas) => acoes.extrair({ paginas }))
+	},
+	metadados() {
+		const info = doc.getTrailer().get("Info"), campos = []; let outros = false
+		if (info.isDictionary()) info.forEach((v, k) => {
+			const t = v.isString() ? v.asString().trim() : v.isName() ? v.asName() : ""
+			if (!INFO[k]) outros = true; else if (t) campos.push([INFO[k], k.endsWith("Date") ? data(t) : t])
+		})
+		comExtras(() => { outros = true })
+		return { campos, outros }
+	},
+	limparMetadados() {
+		mudar(() => {
+			const info = doc.getTrailer().get("Info"), chaves = []
+			if (info.isDictionary()) { info.forEach((_, k) => chaves.push(k)); for (const k of chaves) info.delete(k) }
+			doc.getTrailer().delete("Info") // pega o trailer de novo: a primeira mudança no arquivo cria outro
+			comExtras((o, k) => { const x = o.get(k); if (x.isStream()) x.writeStream(""); o.delete(k) })
+		})
+		return estado()
 	},
 	salvar() { return enxuto(copia()) },
 	bruto() { return passos[posicao].slice() },

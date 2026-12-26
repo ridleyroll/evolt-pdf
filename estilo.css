@@ -61,7 +61,7 @@ header button { min-width: 42px; height: 48px; display: grid; place-items: cente
 .teclado #ferramentas { display: none; }
 
 #fundo { position: fixed; inset: 0; background: #0007; z-index: 5; display: flex; align-items: flex-end; }
-#folha { background: var(--fun); width: 100%; max-height: calc(100% - env(safe-area-inset-top) - 20px); border-radius: 20px 20px 0 0; padding: 18px 18px calc(env(safe-area-inset-bottom) + 18px); overflow: auto; display: flex; flex-direction: column; gap: 12px; margin-bottom: var(--tecla, 0); }
+#folha { background: var(--fun); width: 100%; max-height: calc(100% - env(safe-area-inset-top) - 20px - var(--tecla, 0px)); border-radius: 20px 20px 0 0; padding: 18px 18px calc(env(safe-area-inset-bottom) + 18px); overflow: auto; display: flex; flex-direction: column; gap: 12px; margin-bottom: var(--tecla, 0); }
 #folha h2 { margin: 0; font-size: 20px; }
 #folha p { margin: 0; color: var(--cin); font-size: 15px; }
 #folha input:not([type=checkbox]), #folha textarea { width: 100%; padding: 13px; border: 1px solid var(--lin); border-radius: 12px; background: #fff; }
@@ -75,12 +75,42 @@ header button { min-width: 42px; height: 48px; display: grid; place-items: cente
 .topo button { color: #1c62c4; min-height: 44px; font-weight: 600; }
 .grade { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 12px; align-content: start; padding: 3px; }
 .mini { display: grid; gap: 4px; justify-items: center; font-size: 13px; color: var(--cin); }
-.mini div { width: 100%; height: 132px; display: grid; place-items: center; background: #e2e2e7; border-radius: 8px; overflow: hidden; }
+.mini div { width: 100%; height: 132px; display: grid; grid-template: 100% / 100%; place-items: center; background: #e2e2e7; border-radius: 8px; overflow: hidden; }
 .mini canvas { max-width: 92%; max-height: 92%; box-shadow: 0 1px 3px #0004; }
 .mini[aria-pressed=true] div { outline: 3px solid #2b7de9; background: #d4e4fa; }
 .mini[aria-pressed=true] { color: #1c62c4; font-weight: 600; }
 .barra { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .barra button { background: #fff; border-radius: 12px; min-height: 56px; font-size: 12px; display: flex; flex-direction: column; gap: 2px; align-items: center; justify-content: center; }
+.arquivos { flex: 1; min-height: 0; overflow: auto; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.arquivos li { flex: none; background: #fff; border-radius: 14px; padding: 10px 4px 10px 10px; display: flex; align-items: center; gap: 4px; }
+.arquivos li.indo { outline: 3px solid #2b7de9; background: #eaf2fd; }
+.capa { width: 84px; height: 104px; flex: none; display: grid; grid-template: 100% / 100%; place-items: center; background: #e2e2e7; border-radius: 8px; overflow: hidden; pointer-events: none; }
+.capa canvas { max-width: 92%; max-height: 92%; box-shadow: 0 1px 3px #0004; }
+.nome { flex: 1; min-width: 0; padding-left: 8px; display: grid; gap: 4px; font-size: 14px; color: var(--cin); }
+.nome b { font-size: 16px; color: var(--esc); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.alca, .tirar { width: 44px; height: 44px; flex: none; display: grid; place-items: center; color: var(--cin); }
+.alca { touch-action: none; cursor: grab; }
+.modos { display: grid; grid-template-columns: repeat(3, 1fr); background: #e2e2e7; border-radius: 12px; padding: 3px; flex: none; }
+.modos button { min-height: 40px; border-radius: 10px; font-size: 15px; font-weight: 600; }
+.modos button[aria-pressed=true] { background: #fff; box-shadow: 0 1px 3px #0003; }
+.previa { flex: 1; min-height: 0; overflow: auto; margin: -4px; padding: 4px; display: flex; flex-direction: column; gap: 10px; }
+.previa > * { flex: none; }
+.partes { display: grid; gap: 10px; }
+.parte { background: #fff; border-radius: 14px; padding: 10px 12px; display: grid; gap: 8px; }
+.parte h3 { margin: 0; font-size: 16px; }
+.faixa { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.faixa h3 { flex: 1; white-space: nowrap; }
+#folha .faixa input { width: 68px; padding: 9px 4px; text-align: center; }
+.faixa .tirar { margin-right: -10px; }
+.folhas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; align-items: center; justify-items: center; }
+.folhas .mini { width: 100%; }
+.folhas .mini div { height: 104px; }
+.folhas > b { font-size: 24px; color: var(--cin); }
+.grade.solta { overflow: visible; }
+#folha p.ruim { color: #c4261d; }
+.dados { margin: 0; background: #fff; border-radius: 14px; padding: 12px 14px; display: grid; gap: 2px; }
+.dados dt { font-size: 13px; color: var(--cin); }
+.dados dd { margin: 0 0 8px; overflow-wrap: anywhere; }
 .papel { background: #fff; border-radius: 12px; width: 100%; height: 220px; touch-action: none; border: 1px solid var(--lin); }
 
 #espera { position: fixed; inset: 0; z-index: 9; background: #0005; color: #fff; display: grid; place-content: center; justify-items: center; gap: 12px; }
